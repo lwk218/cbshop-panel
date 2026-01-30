@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#05070c" />
+  <title>cb_shopsnkrs — Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./style.css" />
+</head>
+
+<body>
+  <div class="bg"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brandText">
+        <div class="brandName">cb_shopsnkrs</div>
+        <div class="brandSub">Admin Panel • Productos</div>
+      </div>
+    </div>
+
+    <div class="topActions">
+      <button id="btnLogout" class="btn ghost hidden">Cerrar sesión</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- LOGIN (SIEMPRE PRIMERO) -->
+    <section id="loginCard" class="card">
+      <h2>Iniciar sesión</h2>
+      <p class="muted">Acceso privado del negocio (Supabase Auth).</p>
+
+      <div id="sessionBox" class="hidden" style="margin:10px 0 14px;">
+        <div class="pill" style="display:inline-flex; gap:8px; align-items:center;">
+          <span>Sesión detectada:</span>
+          <strong id="sessionEmail">—</strong>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <button id="btnContinue" class="btn primary" type="button">Continuar</button>
+          <button id="btnLogoutFromLogin" class="btn ghost" type="button">Cerrar sesión</button>
+        </div>
+      </div>
+
+      <div class="grid2" id="loginInputs">
+        <label class="field">
+          <span>Email</span>
+          <input id="loginEmail" type="email" placeholder="kev@cb.com" autocomplete="username" />
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="btnLogin" class="btn primary" type="button">Entrar</button>
+        <div id="loginMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section id="adminCard" class="card hidden">
+      <div class="cardHead">
+        <h2>Subir / Editar producto</h2>
+        <div class="pill">DB + Storage</div>
+      </div>
+
+      <div class="formGrid">
+        <label class="field">
+          <span>Categoría</span>
+          <select id="category">
+            <option value="ropa">Ropa</option>
+            <option value="accesorios">Accesorios</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Nombre (visible) *</span>
+          <input id="name" type="text" placeholder="Ej: Playera Oversize" />
+        </label>
+
+        <label class="field">
+          <span>Tallas (visible, opcional)</span>
+          <input id="sizes" type="text" placeholder="Ej: S,M,L,XL o Unitalla" />
+        </label>
+
+        <label class="field">
+          <span>Color (solo búsqueda, NO visible)</span>
+          <input id="colorInternal" type="text" placeholder="Ej: negro, blanco, azul" />
+        </label>
+
+        <label class="field span2">
+          <span>Descripción (opcional)</span>
+          <textarea id="description" rows="3" placeholder="Detalles del producto..."></textarea>
+        </label>
+
+        <label class="field span2">
+          <span>Fotos (1+). Puedes subir varias</span>
+          <input id="photos" type="file" accept="image/*" multiple />
+          <div id="photoPreview" class="preview"></div>
+        </label>
+
+        <label class="check">
+          <input id="active" type="checkbox" checked />
+          <span>Activo (visible en catálogo)</span>
+        </label>
+
+        <div class="actions span2">
+          <button id="btnSave" class="btn primary" type="button">Guardar</button>
+          <button id="btnDuplicate" class="btn" type="button">Duplicar</button>
+          <button id="btnClear" class="btn ghost" type="button">Limpiar</button>
+          <div id="saveMsg" class="msg"></div>
+        </div>
+
+        <input id="editId" type="hidden" />
+      </div>
+
+      <hr class="sep" />
+
+      <div class="listHead">
+        <h3>Productos</h3>
+        <div class="listControls">
+          <input id="search" class="search" placeholder="Buscar (nombre/tallas/color/categoría)..." />
+          <select id="sort">
+            <option value="new">Más nuevos</option>
+            <option value="az">A-Z</option>
+          </select>
+          <button id="btnReload" class="btn" type="button">Recargar</button>
+        </div>
+      </div>
+
+      <div id="list" class="list"></div>
+    </section>
+
+  </main>
+
+  <footer class="foot">
+    <span>© <span id="year"></span> cb_shopsnkrs</span>
+  </footer>
+
+  <script type="module">
+    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+    /***********************
+     * SUPABASE
+     ***********************/
+    const SUPABASE_URL = "https://rjdyzzmhirzqpxbehrsm.supabase.co";
+    const SUPABASE_ANON_KEY =
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqZHl6em1oaXJ6cXB4YmVocnNtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk3MzE2NTcsImV4cCI6MjA4NTMwNzY1N30.ePY2l3cv8o9gkdbA4jgRHWRI-INHpEeyQfxD_hX3S7E";
+    const BUCKET = "cbshop"; // ✅ tu bucket real
+    const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    /***********************
+     * DOM
+     ***********************/
+    document.getElementById("year").textContent = new Date().getFullYear();
+
+    const loginCard = document.getElementById("loginCard");
+    const adminCard = document.getElementById("adminCard");
+
+    const btnLogout = document.getElementById("btnLogout");
+    const btnLogoutFromLogin = document.getElementById("btnLogoutFromLogin");
+    const btnContinue = document.getElementById("btnContinue");
+
+    const sessionBox = document.getElementById("sessionBox");
+    const sessionEmail = document.getElementById("sessionEmail");
+    const loginInputs = document.getElementById("loginInputs");
+
+    const loginEmail = document.getElementById("loginEmail");
+    const loginPass = document.getElementById("loginPass");
+    const btnLogin = document.getElementById("btnLogin");
+    const loginMsg = document.getElementById("loginMsg");
+
+    const categoryEl = document.getElementById("category");
+    const nameEl = document.getElementById("name");
+    const sizesEl = document.getElementById("sizes");
+    const colorInternalEl = document.getElementById("colorInternal");
+    const descriptionEl = document.getElementById("description");
+    const photosEl = document.getElementById("photos");
+    const photoPreview = document.getElementById("photoPreview");
+    const activeEl = document.getElementById("active");
+
+    const btnSave = document.getElementById("btnSave");
+    const btnDuplicate = document.getElementById("btnDuplicate");
+    const btnClear = document.getElementById("btnClear");
+    const saveMsg = document.getElementById("saveMsg");
+    const editIdEl = document.getElementById("editId");
+
+    const listEl = document.getElementById("list");
+    const searchEl = document.getElementById("search");
+    const sortEl = document.getElementById("sort");
+    const btnReload = document.getElementById("btnReload");
+
+    let allItems = [];
+    let selectedFiles = [];
+
+    function setMsg(el, text, ok = true) {
+      el.textContent = text || "";
+      el.style.color = ok ? "rgba(233,238,252,.65)" : "#ff8a8a";
+    }
+    function escapeHtml(s) {
+      return (s ?? "").toString()
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+    function norm(s) {
+      return (s ?? "")
+        .toString()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    }
+
+    function clearForm() {
+      editIdEl.value = "";
+      categoryEl.value = "ropa";
+      nameEl.value = "";
+      sizesEl.value = "";
+      colorInternalEl.value = "";
+      descriptionEl.value = "";
+      activeEl.checked = true;
+      photosEl.value = "";
+      selectedFiles = [];
+      photoPreview.innerHTML = "";
+      setMsg(saveMsg, "");
+    }
+
+    function renderPreview(files) {
+      photoPreview.innerHTML = "";
+      for (const f of files) {
+        const url = URL.createObjectURL(f);
+        const div = document.createElement("div");
+        div.className = "thumb";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = f.name;
+        div.appendChild(img);
+        photoPreview.appendChild(div);
+      }
+    }
+
+    function showLogin() {
+      loginCard.classList.remove("hidden");
+      adminCard.classList.add("hidden");
+      btnLogout.classList.add("hidden");
+    }
+
+    function showAdmin() {
+      loginCard.classList.add("hidden");
+      adminCard.classList.remove("hidden");
+      btnLogout.classList.remove("hidden");
+    }
+
+    async function refreshLoginScreen() {
+      setMsg(loginMsg, "");
+      const { data, error } = await sb.auth.getSession();
+      if (error) {
+        setMsg(loginMsg, "Auth error: " + error.message, false);
+        return;
+      }
+
+      const session = data.session;
+      showLogin();
+
+      if (session) {
+        sessionBox.classList.remove("hidden");
+        loginInputs.classList.add("hidden");
+        sessionEmail.textContent = session.user?.email || "usuario";
+        setMsg(loginMsg, "Sesión detectada. Puedes continuar.", true);
+      } else {
+        sessionBox.classList.add("hidden");
+        loginInputs.classList.remove("hidden");
+      }
+    }
+
+    btnLogin.addEventListener("click", async () => {
+      setMsg(loginMsg, "Entrando...");
+      const email = loginEmail.value.trim();
+      const password = loginPass.value;
+
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        setMsg(loginMsg, "❌ " + error.message, false);
+        return;
+      }
+      setMsg(loginMsg, "✅ Listo");
+      showAdmin();
+      await loadList();
+    });
+
+    btnContinue.addEventListener("click", async () => {
+      showAdmin();
+      await loadList();
+    });
+
+    async function doLogout() {
+      await sb.auth.signOut();
+      clearForm();
+      await refreshLoginScreen();
+    }
+    btnLogout.addEventListener("click", doLogout);
+    btnLogoutFromLogin.addEventListener("click", doLogout);
+
+    async function uploadFiles(files) {
+      const urls = [];
+      for (const f of files) {
+        const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+        const safeExt = ["png", "jpg", "jpeg", "webp"].includes(ext) ? ext : "jpg";
+        const path = `cb/${Date.now()}-${Math.random().toString(16).slice(2)}.${safeExt}`;
+
+        const { error: upErr } = await sb.storage
+          .from(BUCKET)
+          .upload(path, f, { cacheControl: "3600", upsert: false, contentType: f.type || undefined });
+
+        if (upErr) throw new Error("Upload error: " + upErr.message);
+
+        const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(path);
+        urls.push(pub.publicUrl);
+      }
+      return urls;
+    }
+
+    async function loadList() {
+      setMsg(saveMsg, "Cargando lista...");
+      const { data, error } = await sb
+        .from("products")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setMsg(saveMsg, "Error cargando lista: " + error.message, false);
+        return;
+      }
+
+      allItems = data || [];
+      renderList();
+      setMsg(saveMsg, "");
+    }
+
+    function getFiltered() {
+      const q = norm(searchEl.value);
+      let arr = [...allItems];
+
+      if (q) {
+        arr = arr.filter((x) => {
+          const blob = norm(`${x.category} ${x.name} ${x.sizes_text} ${x.color_internal} ${x.description}`);
+          return blob.includes(q);
+        });
+      }
+
+      const sort = sortEl.value;
+      if (sort === "az") {
+        arr.sort((a, b) => (a.name || "").localeCompare(b.name || "", "es", { sensitivity: "base" }));
+      } else {
+        arr.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      }
+
+      return arr;
+    }
+
+    function renderList() {
+      const arr = getFiltered();
+      listEl.innerHTML = "";
+
+      if (!arr.length) {
+        listEl.innerHTML = `<div class="muted">No hay productos.</div>`;
+        return;
+      }
+
+      for (const x of arr) {
+        const imgUrl = (x.photos && x.photos.length) ? x.photos[0] : "";
+        const div = document.createElement("div");
+        div.className = "item";
+
+        div.innerHTML = `
+          <div class="itemTop">
+            <div class="itemImg">${imgUrl ? `<img src="${escapeHtml(imgUrl)}" alt="foto">` : ""}</div>
+            <div class="itemMeta">
+              <p class="itemName">${escapeHtml(x.name)}</p>
+              <p class="itemSub">${escapeHtml(x.description || "")}</p>
+              <div class="badges">
+                <span class="badge">${escapeHtml(x.category || "—")}</span>
+                <span class="badge">Activo: ${x.active ? "sí" : "no"}</span>
+                ${x.sizes_text ? `<span class="badge">Tallas: ${escapeHtml(x.sizes_text)}</span>` : `<span class="badge">Sin tallas</span>`}
+                ${x.color_internal ? `<span class="badge">Color (interno): ${escapeHtml(x.color_internal)}</span>` : `<span class="badge">Color (interno): —</span>`}
+                <span class="badge">Fotos: ${(x.photos || []).length}</span>
+              </div>
+            </div>
+          </div>
+          <div class="itemActions">
+            <button class="btn" data-edit="${x.id}">Editar</button>
+            <button class="btn" data-dup="${x.id}">Duplicar</button>
+            <button class="btn danger" data-del="${x.id}">Eliminar</button>
+          </div>
+        `;
+        listEl.appendChild(div);
+      }
+    }
+
+    function fillForm(x) {
+      editIdEl.value = x.id;
+      categoryEl.value = x.category || "ropa";
+      nameEl.value = x.name || "";
+      sizesEl.value = x.sizes_text || "";
+      colorInternalEl.value = x.color_internal || "";
+      descriptionEl.value = x.description || "";
+      activeEl.checked = !!x.active;
+
+      photosEl.value = "";
+      selectedFiles = [];
+      photoPreview.innerHTML = "";
+      setMsg(saveMsg, "Editando: " + (x.name || ""));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function deleteItem(id) {
+      const ok = confirm("¿Eliminar este producto? (no se puede deshacer)");
+      if (!ok) return;
+
+      const { error } = await sb.from("products").delete().eq("id", id);
+      if (error) {
+        alert("Error: " + error.message);
+        return;
+      }
+      await loadList();
+    }
+
+    function duplicateItem(id) {
+      const x = allItems.find((i) => i.id === id);
+      if (!x) return;
+
+      editIdEl.value = "";
+      categoryEl.value = x.category || "ropa";
+      nameEl.value = (x.name || "") + " (copia)";
+      sizesEl.value = x.sizes_text || "";
+      colorInternalEl.value = x.color_internal || "";
+      descriptionEl.value = x.description || "";
+      activeEl.checked = !!x.active;
+
+      setMsg(saveMsg, "Duplicado listo. Presiona Guardar para crear el nuevo.");
+    }
+
+    async function save() {
+      try {
+        setMsg(saveMsg, "Guardando...");
+
+        const payload = {
+          category: categoryEl.value.trim() || "ropa",
+          name: nameEl.value.trim(),
+          sizes_text: sizesEl.value.trim(),
+          color_internal: colorInternalEl.value.trim(),
+          description: descriptionEl.value.trim(),
+          active: !!activeEl.checked,
+        };
+
+        if (!payload.name) {
+          setMsg(saveMsg, "Falta el nombre.", false);
+          return;
+        }
+
+        const editingId = editIdEl.value.trim();
+
+        let photosUrls = null;
+        if (selectedFiles.length) {
+          photosUrls = await uploadFiles(selectedFiles);
+        }
+
+        if (editingId) {
+          const current = allItems.find((i) => i.id === editingId);
+          const nextPhotos = photosUrls ? photosUrls : (current?.photos || []);
+
+          const { error } = await sb
+            .from("products")
+            .update({ ...payload, photos: nextPhotos })
+            .eq("id", editingId);
+
+          if (error) throw new Error(error.message);
+          setMsg(saveMsg, "Actualizado ✅");
+        } else {
+          const { error } = await sb
+            .from("products")
+            .insert([{ ...payload, photos: photosUrls || [] }]);
+
+          if (error) throw new Error(error.message);
+          setMsg(saveMsg, "Guardado ✅");
+        }
+
+        clearForm();
+        await loadList();
+      } catch (err) {
+        console.error(err);
+        setMsg(saveMsg, "Error: " + (err?.message || err), false);
+      }
+    }
+
+    photosEl.addEventListener("change", () => {
+      selectedFiles = Array.from(photosEl.files || []);
+      renderPreview(selectedFiles);
+    });
+
+    btnSave.addEventListener("click", save);
+
+    btnDuplicate.addEventListener("click", () => {
+      const editingId = editIdEl.value.trim();
+      if (editingId) duplicateItem(editingId);
+      else {
+        nameEl.value = (nameEl.value.trim() || "Producto") + " (copia)";
+        editIdEl.value = "";
+        setMsg(saveMsg, "Duplicado listo. Presiona Guardar.");
+      }
+    });
+
+    btnClear.addEventListener("click", clearForm);
+    btnReload.addEventListener("click", loadList);
+    searchEl.addEventListener("input", renderList);
+    sortEl.addEventListener("change", renderList);
+
+    listEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+
+      const editId = btn.getAttribute("data-edit");
+      const dupId = btn.getAttribute("data-dup");
+      const delId = btn.getAttribute("data-del");
+
+      if (editId) {
+        const x = allItems.find((i) => i.id === editId);
+        if (x) fillForm(x);
+      }
+      if (dupId) duplicateItem(dupId);
+      if (delId) deleteItem(delId);
+    });
+
+    clearForm();
+    await refreshLoginScreen();
+  </script>
+</body>
+</html>
